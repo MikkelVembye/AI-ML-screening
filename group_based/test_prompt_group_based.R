@@ -1,45 +1,12 @@
 library(dplyr)
+devtools::install("C:/Users/B375477/Desktop/AIscreenR-1")
 library(AIscreenR)
 library(future)
 
 #--------------------------------------------------------------------------
 # Prompt
 #--------------------------------------------------------------------------
-prompt <- "
-Select studies for full-text review. The review is about group-based community
-interventions for adults with mental illness who also have personal or social
-problems.
-
-Include a study if it meets these criteria, or if the abstract suggests that it
-likely does:
-
-1. Population: Adults (18 or older) with a psychiatric diagnosis AND personal or
-   social problems, such as substance abuse, self-harm, criminal behaviour,
-   homelessness, unemployment, hospital admissions, low well-being, social
-   isolation or loneliness.
-2. Intervention: Delivered in a group (more than one participant at the same
-   time and place), in a community or out-patient setting. It must aim at more
-   than symptom reduction, for example social reintegration, social skills,
-   coping or well-being.
-3. Design: A randomised trial, quasi-experimental study, or a comparison of two
-   or more groups (for example treatment as usual, waiting list or another
-   intervention).
-
-Exclude a study if any of these is clearly true:
-- The participants are under 18.
-- The study is outside OECD countries.
-- The intervention is delivered to one person at a time.
-- The participants are in hospital with around-the-clock care.
-- The intervention is medication only.
-- There is only one group (pre-post, no comparison group).
-- The intervention only aims to reduce symptoms in people without other personal
-  or social problems.
-
-If the abstract does not give enough information about a criterion, do not
-exclude the study for that reason alone.
-"
-
-
+prompt2 <- readLines("group_based/data/prompt_from_protocol_v2.txt") |> paste(collapse = "\n")
 #--------------------------------------------------------------------------
 # Data: about 200 studies = 5 edge cases + 98 human included + 98 human excluded
 #--------------------------------------------------------------------------
@@ -54,7 +21,9 @@ raw <- readRDS("group_based/data/group_based_data.rds") |>
     title          = title,
     abstract       = abstract,
     human_code     = as.numeric(human_code),
-    included_final = as.integer(included_final)
+    included_final = as.integer(included_final),
+    # The decision of each individual human screener (needed by solve_or_guess)
+    across(starts_with("human_screener_"))
   )
 
 stopifnot("Edge cases not found exactly once" = sum(raw$id %in% edge_cases) == length(edge_cases))
@@ -62,8 +31,8 @@ stopifnot("Edge cases not found exactly once" = sum(raw$id %in% edge_cases) == l
 set.seed(123)
 data <- bind_rows(
   raw |> filter(id %in% edge_cases),
-  raw |> filter(!id %in% edge_cases, human_code == 1) |> slice_sample(n = 98),
-  raw |> filter(!id %in% edge_cases, human_code == 0) |> slice_sample(n = 98)
+  raw |> filter(!id %in% edge_cases, human_code == 1) |> slice_sample(n = 150),
+  raw |> filter(!id %in% edge_cases, human_code == 0) |> slice_sample(n = 150)
 ) |>
   as_tibble()
 
@@ -78,7 +47,7 @@ plan(multisession)
 
 res_test <- AIscreenR::tabscreen_gpt(
   data = data,
-  prompt = prompt,
+  prompt = prompt2,
   studyid = id,
   title = title,
   abstract = abstract,
@@ -87,15 +56,15 @@ res_test <- AIscreenR::tabscreen_gpt(
   reasoning_effort = "high",
   verbosity = "low",
   overinclusive = FALSE,
-  decision_description = TRUE
+  decision_description = TRUE,
+  confidence = TRUE
 )
 
 plan(sequential)
 
 res_test |> screen_analyzer()
 
-table(AI = res_test$answer_data$decision_binary, human = res_test$answer_data$human_code)
-
+table(AI = res_test$answer_data$decision_binary, human = res_test$answer_data$human_code, included_final = res_test$answer_data$included_final)
 
 #--------------------------------------------------------------------------
 # Check the disagreements between the AI and the humans
@@ -103,17 +72,27 @@ table(AI = res_test$answer_data$decision_binary, human = res_test$answer_data$hu
 # False negatives: included by humans but excluded by AI
 false_negatives <- res_test$answer_data |>
   filter(human_code == 1 & decision_binary == 0) |>
-  select(id, title, human_code, decision_binary, included_final, detailed_description)
+  select(id, title, abstract, human_code, decision_binary, included_final, detailed_description)
 
 false_negatives
 
 # False positives: excluded by humans but included by AI
 false_positives <- res_test$answer_data |>
   filter(human_code == 0 & decision_binary == 1) |>
-  select(id, title, human_code, decision_binary, included_final, detailed_description)
+  select(id, title, abstract, human_code, decision_binary, included_final, detailed_description)
 
 false_positives
 
+for (i in seq_len(nrow(false_negatives))) {
+  cat("\n\n")
+  cat("ID:", false_negatives$id[i], "\n")
+  cat("Title:", false_negatives$title[i], "\n")
+  cat("Abstract:", false_negatives$abstract[i], "\n")
+  cat("Human code:", false_negatives$human_code[i], "\n")
+  cat("AI code:", false_negatives$decision_binary[i], "\n")
+  cat("Included final:", false_negatives$included_final[i], "\n")
+  cat("AI reasoning:\n", false_negatives$detailed_description[i], "\n")
+}
 
 #--------------------------------------------------------------------------
 # Check if edge cases were caught
@@ -121,5 +100,30 @@ false_positives
 # The AI should code all edge cases in the same way as the humans
 edge <- res_test$answer_data |> filter(id %in% edge_cases)
 
-edge |> select(id, human_code, decision_binary, detailed_description)
+edge |> select(id, title, abstract, human_code, decision_binary, detailed_description, included_final)
 stopifnot(all(edge$decision_binary == edge$human_code))
+
+for (i in seq_len(nrow(edge))) {
+  cat("\n\n")
+  cat("ID:", edge$id[i], "\n")
+  cat("Title:", edge$title[i], "\n")
+  cat("Abstract:", edge$abstract[i], "\n")
+  cat("Human code:", edge$human_code[i], "\n")
+  cat("Included final:", edge$included_final[i], "\n")
+  cat("AI code:", edge$decision_binary[i], "\n")
+  cat("AI reasoning:\n", edge$detailed_description[i], "\n")
+}
+
+# Run solve or guess on the results:
+# Only screeners with enough studies in this sample are used as reference raters.
+# Screeners 4 and 5 have only 3 and 6 studies in the sample, and with so few studies the bootstrap
+# gets resamples where the model cannot be fitted ("system is exactly singular")
+screener_cols <- paste0("human_screener_", 1:8)
+n_studies <- colSums(!is.na(data[screener_cols]))
+n_studies
+reference_raters <- names(n_studies)[n_studies >= 20]
+
+solve_or_guess(res_test,
+               system_rater_id = "gpt-6-luna",
+               reference_raters = reference_raters,
+               B = 100)

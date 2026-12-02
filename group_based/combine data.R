@@ -117,6 +117,49 @@ group_based_data <- group_based_data |>
 
 
 #--------------------------------------------------------------------------
+# Add the decision of each individual human screener
+# From the EPPI-Reviewer full coding report (one html table row per study)
+# The report has three coding columns: "EXCLUDE review", "EXCLUDE " and "INCLUDE on title & abstract"
+# The names of the screeners are listed in the column they coded the study with
+#--------------------------------------------------------------------------
+report_file <- "group_based/data/Group-based screen on title & abstract full coding report.html"
+report <- readChar(report_file, file.size(report_file), useBytes = TRUE)
+Encoding(report) <- "UTF-8"
+
+# One element per study row. The header rows do not start with an item id
+report_rows <- stringr::str_split(report, "<tr>")[[1]]
+report_rows <- report_rows[stringr::str_detect(report_rows, "^<td>[0-9]+</td>")]
+
+# The 7 cells of a row: ItemId, ShortTitle, Title, flag and the 3 coding columns
+report_cells <- stringr::str_match_all(report_rows, stringr::regex("<td>(.*?)</td>", dotall = TRUE))
+
+screener_decisions <- lapply(report_cells, function(cells) {
+  cells <- cells[, 2]
+  lapply(5:7, function(k) {
+    # Each screener is one <span>. Text after the name (e.g. "[info]: ...") is a comment and is removed
+    spans <- stringr::str_match_all(cells[k], stringr::regex("<span ?[^>]*>(.*?)</span>", dotall = TRUE))[[1]][, 2]
+    names <- stringr::str_squish(stringr::str_replace(spans, stringr::regex("(<br ?/?>|\r|\n).*", dotall = TRUE), ""))
+    if (length(names) == 0) return(NULL)
+    # Column 7 is INCLUDE (1). Columns 5 and 6 are both exclude (0)
+    data.frame(eppi_id = cells[1], screener = names, decision = as.integer(k == 7))
+  }) |> bind_rows()
+}) |> bind_rows()
+
+# A screener who coded the same study as both include and exclude gets NA
+screener_wide <- screener_decisions |>
+  # Anonymise: the screeners are numbered by their alphabetical order, so no names are stored in the data
+  mutate(screener = paste0("human_screener_", match(screener, sort(unique(screener))))) |>
+  group_by(eppi_id, screener) |>
+  summarise(decision = ifelse(n_distinct(decision) == 1, first(decision), NA_integer_), .groups = "drop") |>
+  tidyr::pivot_wider(names_from = screener, values_from = decision, names_sort = TRUE)
+
+# Studies not in the report (the added studies) get NA for all screeners
+group_based_data <- group_based_data |>
+  left_join(screener_wide, by = "eppi_id") |>
+  mutate(n_human_screeners = rowSums(!is.na(pick(starts_with("human_") & !any_of("human_code")))))
+
+
+#--------------------------------------------------------------------------
 # Checks
 #--------------------------------------------------------------------------
 glimpse(removed_studies)
