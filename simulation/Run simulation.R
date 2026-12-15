@@ -7,6 +7,10 @@ library(dplyr)
 library(purrr)
 library(tidyr)
 
+#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#
+# FRIENDS
+#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#
+
 source("simulation/Simulation function.R")
 friends_data <- readRDS("friends/data/friends_FRIENDS_3_cleaned.rds")
 
@@ -209,3 +213,9 @@ tictoc::toc()
 # Print abstract of the ai missed finally included studies
 missed_by_ai <- friends_data |> dplyr::filter(included_final == 1, decision_binary == 0) |> dplyr::select(title, abstract, human_code, human_and_ai_in, decision_binary)
 glimpse(missed_by_ai)
+
+
+#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#
+# Group-based
+#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#-#
+
