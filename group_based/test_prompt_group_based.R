@@ -6,11 +6,6 @@ library(future)
 #--------------------------------------------------------------------------
 # Prompt
 #--------------------------------------------------------------------------
-# Goal 1 (hard requirement): never miss a finally included study (included_final == 1).
-# Goal 2: otherwise act like the human screeners (human_code) while following the Campbell protocol
-#         (Dalgaard et al., 2022, https://doi.org/10.1002/cl2.1254), so the AI can be used together with the ML model.
-# Built with paste(sep = " ") because tabscreen_gpt() deletes single line breaks, which would glue words together.
-# No output instructions here: decision, reasoning and confidence are handled by tabscreen_gpt().
 prompt <- paste(
 
   # --- TASK -------------------------------------------------------------------------------------
@@ -42,7 +37,7 @@ prompt <- paste(
   # --- OVERRIDES AND AMBIGUOUS CASES ------------------------------------------------------------
   "DO NOT BE MISLED BY WORDING. Words such as 'case study', 'pilot', 'feasibility', 'preliminary', 'open trial' or 'secondary analysis' in the title do not mean there is no comparison. If the abstract mentions controls, a comparison group, randomisation, a waiting list, usual care, matched or parallel controls, a quasi-experimental or non-randomised controlled design, or compares arms, the comparison is present. A secondary analysis of a trial counts. A study with some ineligible arms, subgroups or outcomes is still included if an eligible part exists.",
   "AMBIGUOUS CASES. If the delivery format, comparison, diagnosis, setting, age or country is unclear or not stated, include. Exclude only if you can point to words in the title or abstract that show a requirement is not met.",
-
+  sep = " "
 )
 
 #--------------------------------------------------------------------------
