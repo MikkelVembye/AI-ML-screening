@@ -6,7 +6,40 @@ library(future)
 #--------------------------------------------------------------------------
 # Prompt
 #--------------------------------------------------------------------------
-prompt2 <- readLines("group_based/data/prompt_from_protocol_v2.txt") |> paste(collapse = "\n")
+prompt <- paste(
+
+  # --- TASK -------------------------------------------------------------------------------------
+  "TASK. Screen one title and abstract for a systematic review of group-based community interventions that support the social reintegration of adults with mental illness and related problems.",
+  "This is the first screening step. Wrongly excluding an eligible study is much worse than including a doubtful one, because every included record is read in full text by two reviewers.",
+  "Exclude only when the title and abstract clearly show that a requirement is not met.",
+
+  # --- INPUT ------------------------------------------------------------------------------------
+  "INPUT. Use only the title and abstract. Do not assume details that are not written there. An unreported detail is never a reason to exclude.",
+
+  # --- WHAT THE REVIEW WANTS --------------------------------------------------------------------
+  "WHAT THE REVIEW WANTS.",
+  "(1) POPULATION: adults (18 or older, young adults are fine) with any psychiatric diagnosis, self-reported or assessed by a professional, for example psychosis, schizophrenia, bipolar disorder, depression, anxiety disorders, personality disorder, PTSD, dissociative disorder, eating disorder, ADHD, autism or dual diagnosis; or with serious mental illness, mental health problems, psychological distress, suicide risk or self-harm. The participants often also have personal or social problems such as substance or alcohol use, criminal behaviour, homelessness, poverty, unemployment, repeated hospital admissions, low well-being or quality of life, social isolation or loneliness, but a diagnosis alone is enough because the extra problem is often only found in the full text. A mixed sample is fine if it includes such adults.",
+  "(2) GROUP DELIVERY: more than one participant receives the intervention at the same time and place from the same therapists, case workers or mentors, for example group therapy, group psychoeducation, group skills, cognitive or social-cognition training, peer-led or mutual-aid groups, multi-family groups, day programmes or day clinics, therapeutic communities, congregate or shared housing, or group sessions added to individual care.",
+  "It is enough that ONE study arm is delivered in groups, including the comparison arm (for example individual therapy versus group counselling, or supported employment versus a peer-support job club).",
+  "The words 'intervention group', 'treatment group' or 'control group' only name study arms and are not evidence of group delivery. If the format is not stated and the intervention is a psychosocial or rehabilitation programme, group delivery is plausible.",
+  "(3) COMPARISON: two or more groups of participants are compared, for example a randomised trial (also pilot, feasibility or cluster), a quasi-randomised, matched or other non-randomised comparison, against no treatment, usual care, a waiting list, or another intervention. Comparing two active treatments counts (for example group versus individual, or two group formats). Results and effect sizes are not needed.",
+  "(4) INTERVENTION: a psychosocial, rehabilitative, supportive or psychotherapeutic intervention aimed at recovery, functioning, social life, work, housing, substance use, quality of life, well-being or symptoms. Group therapy aimed at one diagnosis is acceptable, and symptom outcomes alone are not a reason to exclude. Settings are community or outpatient (day programmes, community housing, primary care, aftercare) and the setting is rarely decisive.",
+
+  # --- EXCLUDE ----------------------------------------------------------------------------------
+  "EXCLUDE only when the text clearly shows one of the following.",
+  "- All participants are children or adolescents under 18; or only healthy, student or general-population samples; or only people with a physical illness and no mental health problem; or only family members, carers or staff; or people defined only by substance or alcohol use with no mental health problem of any kind mentioned; or groups defined by a role or a physical condition (for example teachers, students, caregivers, grandparents, pregnant women, people with HIV, multiple sclerosis or frailty) when mental health is only an outcome that is measured and the abstract describes no psychiatric diagnosis, mental illness or clinical-level selection (a clinical cut-off score or use of mental health services). A mental illness together with such a condition (for example HIV with a mental disorder) is eligible.",
+  "- No arm is delivered in a group and the delivery is clearly individual (one-to-one therapy, individual case management, telephone or internet self-help, a single brief session), or the treatment is only medication or brain stimulation.",
+  "- The abstract describes only one group of participants with no comparison: a single-group pre-post study, an uncontrolled or naturalistic study, a case report, qualitative research, a survey or cross-sectional study, a cohort study of predictors or factors associated with outcomes that does not compare interventions, or a programme description with no evaluation.",
+  "- The record is a review, meta-analysis, commentary or theoretical paper, or a trial protocol that only describes a planned study and has no data. A record is a protocol even if it does not call itself one when the study is described in the future tense (for example 'will be conducted', 'will be assigned', 'it is hypothesized') and no results are reported. A study that reports results, even if some sentences use the future tense, is not a protocol.",
+  "- The intervention is given only to acutely admitted inpatients on a ward, and the abstract mentions no outpatient, community, discharge or follow-up part.",
+  "- The study is clearly set only in a country outside the OECD (for example China, India, Iran, Brazil, Nigeria; note that Japan, Korea, Turkey, Israel, Mexico, Chile and Colombia are OECD), or the title and abstract are not in English, Danish, Swedish or Norwegian.",
+
+  # --- OVERRIDES AND AMBIGUOUS CASES ------------------------------------------------------------
+  "DO NOT BE MISLED BY WORDING. Words such as 'case study', 'pilot', 'feasibility', 'preliminary', 'open trial' or 'secondary analysis' in the title do not mean there is no comparison. If the abstract mentions controls, a comparison group, randomisation, a waiting list, usual care, matched or parallel controls, a quasi-experimental or non-randomised controlled design, or compares arms, the comparison is present. A secondary analysis of a trial counts. A study with some ineligible arms, subgroups or outcomes is still included if an eligible part exists.",
+  "AMBIGUOUS CASES. If the delivery format, comparison, diagnosis, setting, age or country is unclear or not stated, include. Exclude only if you can point to words in the title or abstract that show a requirement is not met.",
+  sep = " "
+)
+
 #--------------------------------------------------------------------------
 # Data: about 200 studies = 5 edge cases + 98 human included + 98 human excluded
 #--------------------------------------------------------------------------
@@ -47,7 +80,7 @@ plan(multisession)
 
 res_test <- AIscreenR::tabscreen_gpt(
   data = data,
-  prompt = prompt2,
+  prompt = prompt,
   studyid = id,
   title = title,
   abstract = abstract,
@@ -65,7 +98,7 @@ plan(sequential)
 res_test |> screen_analyzer()
 
 table(AI = res_test$answer_data$decision_binary, human = res_test$answer_data$human_code, included_final = res_test$answer_data$included_final)
-
+saveRDS(res_test, "group_based/data/results/res_test_luna.rds")
 #--------------------------------------------------------------------------
 # Check the disagreements between the AI and the humans
 #--------------------------------------------------------------------------
