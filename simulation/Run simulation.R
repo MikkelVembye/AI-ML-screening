@@ -44,8 +44,8 @@ params <-
      c_target      = 0.90,
      R_c           = c(0.8, 0.9, 0.95),
      alpha         = c(0, 0.5, 1, 2),
-     known_seed_pct = 0.2,
-     seed_train_pct = c(0.5, 1),
+     known_seed_pct = c(0.1, 0.2),
+     seed_train_pct = 1,
      ai_miss_pct   = c(0, 0.1, 0.2, 0.4),
      seed          = 07112026
  ) |> 
@@ -254,16 +254,18 @@ params <-
                        "Alibaba-NLP/gte-base-en-v1.5",
                        "Alibaba-NLP/gte-large-en-v1.5"),
     included_var   = c("human_and_ai_in", "decision_binary"),
-    c_target       = 0.95,
-    R_c            = 0.9,
+    c_target       = c(0.9, 0.95),
+    R_c            = c(0.8, 0.9, 0.95),
     alpha          = c(0, 0.5, 1, 2),
-    ai_miss_pct    = 0,
-    known_seed_pct = 0.1,
-    seed           = 03112026
+    known_seed_pct = c(0.1, 0.2),
+    seed_train_pct = 1,
+    ai_miss_pct   = c(0, 0.1, 0.2, 0.4),
+    seed           = 16122026
   ) |>
-  mutate(iterations = 1000) |>
+  mutate(iterations = 2500) |>
   relocate(iterations) |>
   as.data.frame() |>
+
   # Sort by model so each worker gets a contiguous block of rows sharing one embedding matrix:
   # the worker-local cache then reloads roughly once per worker instead of once per row.
   arrange(model, alpha) |>
